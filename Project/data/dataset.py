@@ -70,6 +70,8 @@ print("normal", normal_weights, ", pneu", pneu_weigths)
 # Path to the folder containing dataset.py
 save_path = Path(__file__).parent / "dataset_files"
 
+save_path.mkdir(exist_ok=True)
+
 # Save dataset objects
 torch.save(train_data, save_path / "train_data.pt")
 torch.save(val_data, save_path / "val_data.pt")
