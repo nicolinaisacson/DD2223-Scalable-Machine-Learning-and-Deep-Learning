@@ -87,6 +87,28 @@ def get_dataloaders(train_data, val_data, test_data, batch_size=32, num_workers=
     }
 
 
+def extract_features(model, loader, device):
+    all_features = []
+    all_labels = []
+
+    with torch.no_grad():
+        for images, labels in loader:
+            images = images.to(device)
+
+            # Pass images through ResNet-18
+            features = model(images)
+
+            # Save extracted features and corresponding labels
+            all_features.append(features.cpu())
+            all_labels.append(labels.cpu())
+
+    # Combine all batches into NumPy arrays
+    X = torch.cat(all_features).numpy()
+    y = torch.cat(all_labels).numpy()
+
+    return X, y
+
+
 """Measurements"""
 
 
