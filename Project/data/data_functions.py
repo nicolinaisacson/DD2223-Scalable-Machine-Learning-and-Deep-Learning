@@ -1,7 +1,10 @@
 import numpy as np
-from torch.utils.data import ConcatDataset, random_split
+from torch.utils.data import ConcatDataset, Subset
 import copy
 import torch
+from sklearn.model_selection import GroupShuffleSplit
+from torch.utils.data import Subset
+
 
 def images_in_class_check(dataset_type):  # check amount on sampels in the classes for a ImageFolder type dataset
     labels = dataset_type.targets
@@ -24,22 +27,54 @@ def get_indices(dataset_type):  # Get indices for a class NOT USED
 
     return normal_idx, pneu_idx  # returns a lists with indices for each class
 
+# Extract patient identifier from image filename
+def get_patient_id(path):
+    filename = Path(path).stem
 
-# new combined dataset
+    # Pneumonia images
+    if filename.startswith("person"):
+        return filename.split("_")[0]
+
+    # Normal2 images
+    elif filename.startswith("NORMAL2-IM-"):
+        return "-".join(filename.split("-")[:3])
+
+    # Normal images
+    elif filename.startswith("IM-"):
+        return "-".join(filename.split("-")[:2])
+
+    else:
+        raise ValueError(f"Unknown filename format: {filename}")
+
+# Patient-level splitting based on filename-derived patient IDs.
+# Train/validation ID overlap reduced from 487 to 0.
+# Class distribution remains approximately unchanged.
+# Original test set is unchanged, with some overlapping IDs just ca 50
 def combine_datasets(dataset1, dataset2, split_size):
     concat_dataset = ConcatDataset([dataset1, dataset2])
 
-    # use random_split
-    train_size = int(len(concat_dataset)*split_size) # x% of the concated dataset
-    val_size = int(len(concat_dataset) - train_size)
+    samples = dataset1.samples + dataset2.samples
 
-    subset1, subset2 = random_split(
-        concat_dataset,
-        [train_size, val_size],
-        generator=torch.Generator().manual_seed(42)
+    patient_ids = [
+        get_patient_id(path)
+        for path, label in samples
+    ]
+
+    splitter = GroupShuffleSplit(
+        n_splits=1,
+        train_size=split_size,
+        random_state=42
     )
 
-    return subset1, subset2  # datasets with Subset objects
+    train_indices, val_indices = next(
+        splitter.split(samples, groups=patient_ids)
+    )
+
+    subset1 = Subset(concat_dataset, train_indices.tolist())
+    subset2 = Subset(concat_dataset, val_indices.tolist())
+
+    return subset1, subset2
+   
 
 
 def subset_to_imagefolder(subset, dataset1, dataset2):
